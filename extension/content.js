@@ -5,8 +5,9 @@
   window.__snNotas = true;
 
   const CFG_KEY = 'snNotasCfg';
+  const RE_TRAMO = /\((\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\)/;
   const cfg = Object.assign(
-    { copiar: true, autoAbrir: true, retardo: 1000, ocultarCols: true, avisoSesion: true, saltarHechos: true, medias: true, botones: true, cuartos: true, visionGlobal: true },
+    { copiar: true, autoAbrir: true, retardo: 1000, ocultarCols: true, avisoSesion: true, saltarHechos: true, medias: true, botones: true, cuartos: true, visionGlobal: true, tramoAuto: true },
     leerCfg());
   const sesion = new Map();   // id alumno-actividad -> notas guardadas en esta sesión
   let st = null;              // estado del diálogo abierto
@@ -35,6 +36,7 @@
     marcarColumnas();
     pintarMedias();
     ajustarVG();
+    tramoAuto();
     crearChip();
     buscarDialogo();
   }
@@ -179,10 +181,46 @@
     if (!sincronizadaVG(t)) reconstruirVG(t);   // también cuando Séneca cambia el número de columnas o recarga las filas
   }
 
+
+  /* ---------- Faltas de asistencia: tramo automático según la hora ---------- */
+  function selectTramo() {
+    for (const s of document.querySelectorAll('select')) {
+      let n = 0;
+      for (const o of s.options) if (RE_TRAMO.test(o.text)) n++;
+      if (n >= 1) return s;
+    }
+    return null;
+  }
+  function hoyTexto() {
+    const d = new Date(), z = x => String(x).padStart(2, '0');
+    return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+  function tramoAuto() {
+    if (!cfg.tramoAuto) return;
+    const s = selectTramo(); if (!s) return;
+    // Solo para el día de hoy: si hay un campo de fecha con otra fecha, no se toca nada
+    const fechas = [...document.querySelectorAll('input')].filter(i => /^\d{2}\/\d{2}\/\d{4}$/.test(i.value));
+    if (fechas.length && !fechas.some(i => i.value === hoyTexto())) return;
+    const ahora = new Date(), min = ahora.getHours() * 60 + ahora.getMinutes();
+    const tramos = [...s.options].map(o => {
+      const m = o.text.match(RE_TRAMO); if (!m) return null;
+      return { o, ini: +m[1] * 60 + +m[2], fin: +m[3] * 60 + +m[4] };
+    }).filter(Boolean).sort((a, b) => a.ini - b.ini);
+    if (!tramos.length) return;
+    // El tramo en curso; si no hay (recreo, antes de empezar), el siguiente; tras el último, el último
+    const elegido = tramos.find(t => min >= t.ini && min < t.fin) || tramos.find(t => t.ini > min) || tramos[tramos.length - 1];
+    // Se aplica una sola vez por día y tramo: si luego eliges otro a mano, se respeta
+    const clave = 'snTramo:' + hoyTexto() + ':' + elegido.o.text;
+    try { if (sessionStorage.getItem(clave)) return; sessionStorage.setItem(clave, '1'); } catch (e) {}
+    if (s.value === elegido.o.value) return;
+    s.value = elegido.o.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   /* ---------- botón D y panel de opciones ---------- */
   function crearChip() {
     if (document.querySelector('.sn-chip')) return;
-    if (!document.querySelector('button[data-modalalumnotarea], select#selecbuscadoralumnado') && !tablaVG()) return;
+    if (!document.querySelector('button[data-modalalumnotarea], select#selecbuscadoralumnado') && !tablaVG() && !selectTramo()) return;
     const chip = document.createElement('button');
     chip.type = 'button'; chip.className = 'sn-chip'; chip.title = 'Diego Cuaderno Seneca · opciones';
     chip.innerHTML = 'D<small></small>';
@@ -204,6 +242,7 @@
       ['botones', 'Botones de nota (1-10 y medios) y solo el código del criterio'],
       ['cuartos', 'Añadir botones de cuartos (,25 y ,75)'],
       ['visionGlobal', 'Visión Global: repetir Foto y Alumno/a al final y estrechar los nombres'],
+      ['tramoAuto', 'Pasar lista: elegir solo el tramo según la hora'],
       ['medias', 'Mostrar la media de cada columna al final del cuaderno'],
       ['avisoSesion', 'Avisar cuando la sesión esté a punto de caducar']
     ];
