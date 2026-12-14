@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/raiz"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/azul"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/blanco">
+
+        <WebView
+            android:id="@+id/web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progreso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            app:indicatorColor="@color/azul"
+            app:trackThickness="3dp" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/barra"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/barra"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/b_presencia"
+            style="@style/BotonBarra"
+            android:text="Presencia"
+            app:icon="@drawable/ic_reloj" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/b_lista"
+            style="@style/BotonBarra"
+            android:text="Pasar lista"
+            app:icon="@drawable/ic_lista" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/b_cuaderno"
+            style="@style/BotonBarra"
+            android:text="Cuaderno"
+            app:icon="@drawable/ic_libro" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/b_mas"
+            style="@style/BotonBarra"
+            android:text="Más"
+            app:icon="@drawable/ic_mas" />
+    </LinearLayout>
+</LinearLayout>

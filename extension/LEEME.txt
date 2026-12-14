@@ -1,0 +1,42 @@
+DIEGO CUADERNO SENECA — instalación en Chrome
+
+1. Descomprime este zip en una carpeta que no vayas a borrar.
+2. En Chrome abre  chrome://extensions  y activa "Modo de desarrollador".
+3. Si ya tenías una versión anterior, sustituye los archivos de su carpeta por estos y pulsa el icono de recargar (flecha circular) en la tarjeta de la extensión; no hace falta el paso 4.
+4. Pulsa "Cargar descomprimida" y elige la carpeta diego-cuaderno-seneca.
+5. Recarga Séneca con F5.
+
+CALIFICAR
+- Lápiz de una actividad > escribe la nota en el PRIMER criterio: se copia a todos.
+- O pulsa un botón de nota: arriba 1 a 10 y, debajo de cada número, sus ,25 · ,5 · ,75
+  (los cuartos se pueden quitar en el botón "D"). En el primer criterio
+  pone esa nota en todos y abre la lista directamente.
+- De cada criterio solo se ve su código (p. ej. ING.4.1.1); el texto completo sale al pasar el ratón.
+- Intro (o esperar un segundo) abre la lista de alumnado, grande y con buscador.
+- Escribe parte del nombre y pulsa Intro: Séneca guarda al alumno actual y abre el elegido.
+- En la lista, el estado (✓ notas / pendiente) aparece justo después del nombre.
+
+IMPORTAR NOTAS
+- Dentro de la ficha de una actividad pulsa "Importar notas…".
+- Pega una línea por alumno/a con el nombre y la nota. Valen estos formatos:
+      García Fernández, Elena 7,5
+      Daniel Couto Ortiz   6            (nombre y apellidos en cualquier orden; vale pegado desde Excel)
+      Gallego Pato, Abel 5 6 4          (una nota por criterio, en el orden de la ficha)
+      3 8                               (nº de orden en la lista y nota)
+- "Analizar" muestra a quién corresponde cada línea; corrige los dudosos con el desplegable.
+- "Volcar" va abriendo cada alumno, pone sus notas y las guarda. "Detener" para el proceso.
+- Por defecto no toca a quien ya tiene nota en esa actividad.
+
+BOTÓN "D" (abajo a la izquierda en el cuaderno)
+- Ocultar columnas Seguimiento y Comentario (activado por defecto).
+- Copiar la 1ª nota a todos los criterios.
+- Mostrar la media de cada columna al final del cuaderno (fila "Media", siempre visible abajo).
+- Abrir la lista al terminar la nota.
+- Aviso de sesión: banda roja cuando quedan 5 minutos, con botón "Mantener sesión".
+
+VISIÓN GLOBAL POR ÁREA / MATERIA
+- Las columnas Foto y Alumno/a se repiten al final de la tabla, sea cual sea el número de columnas.
+- La columna de nombres es un 40 % más estrecha (los nombres largos pasan a dos líneas).
+- Se puede desactivar en el botón "D".
+
+La extensión no envía datos a ningún sitio: solo actúa dentro de la página de Séneca.
