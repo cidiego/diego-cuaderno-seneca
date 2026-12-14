@@ -27,6 +27,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.webkit.WebSettingsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -68,10 +70,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = getSharedPreferences("ajustes", MODE_PRIVATE)
+        AppCompatDelegate.setDefaultNightMode(
+            if (prefs.getBoolean("oscuro", true)) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        prefs = getSharedPreferences("ajustes", MODE_PRIVATE)
         web = findViewById(R.id.web)
         progreso = findViewById(R.id.progreso)
         barra = findViewById(R.id.barra)
@@ -162,6 +167,11 @@ ${leer("app.js")}
         s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         s.textZoom = prefs.getInt("texto", 100)
         aplicarAgente()
+
+        // Modo oscuro: el WebView oscurece Séneca cuando el tema de la app es oscuro
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, true)
+        }
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -295,6 +305,7 @@ ${leer("app.js")}
 
     private fun menu() {
         val escritorio = prefs.getBoolean("escritorio", true)
+        val oscuro = prefs.getBoolean("oscuro", true)
         val opciones = arrayOf(
             "Inicio de Séneca",
             "Recargar",
@@ -303,6 +314,7 @@ ${leer("app.js")}
             "Abrir esta página en el navegador",
             "Borrar los atajos guardados",
             "Acerca de",
+            if (oscuro) "Modo oscuro: activado" else "Modo oscuro: desactivado",
         )
         AlertDialog.Builder(this)
             .setItems(opciones) { _, i ->
@@ -327,6 +339,12 @@ ${leer("app.js")}
                             "El botón «D» de la esquina inferior izquierda de Séneca abre las opciones de la extensión."
                         )
                         .setPositiveButton("Cerrar", null).show()
+                    7 -> {
+                        prefs.edit().putBoolean("oscuro", !oscuro).apply()
+                        AppCompatDelegate.setDefaultNightMode(
+                            if (!oscuro) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+                        )
+                    }
                 }
             }
             .show()

@@ -1,7 +1,7 @@
 <resources>
-    <style name="Tema" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Tema" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/azul</item>
-        <item name="android:windowBackground">@color/azul</item>
+        <item name="android:windowBackground">@color/fondo_sistema</item>
     </style>
     <style name="BotonBarra" parent="Widget.Material3.Button.TextButton">
         <item name="android:layout_width">0dp</item>
