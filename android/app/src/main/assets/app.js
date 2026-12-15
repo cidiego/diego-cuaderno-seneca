@@ -70,8 +70,8 @@
     var i = 0, saliendo = false;
     window.addEventListener('beforeunload', function () { saliendo = true; });
     window.addEventListener('pagehide', function () { saliendo = true; });
-    function buscarSelect(p) {
-      var tiene = function (s) { return (s.classList.contains('select2-hidden-accessible') ? !!(s.nextElementSibling && s.nextElementSibling.classList.contains('select2') && visible(s.nextElementSibling)) : visible(s)) && [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
+    function buscarSelect(p, relajado) {
+      var tiene = function (s) { return (relajado ? true : s.classList.contains('select2-hidden-accessible') ? !!(s.nextElementSibling && s.nextElementSibling.classList.contains('select2') && visible(s.nextElementSibling)) : visible(s)) && [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
       var sel = todos('select');
       var porSel = []; try { porSel = todos(p.s).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
       return porSel[0] || sel.filter(tiene)[0] || null;
@@ -90,8 +90,8 @@
         try { return !!clic.querySelector(prev.s) || clic.matches(prev.s); } catch (x) { return false; }
       };
     }
-    function buscar(p, prev) {
-      if (p.v !== undefined) return buscarSelect(p);
+    function buscar(p, prev, relajado) {
+      if (p.v !== undefined) return buscarSelect(p, relajado);
       var cand, fuera = excluidoPor(prev);
       if (p.t) {
         var t = norm(p.t);
@@ -120,6 +120,13 @@
       todos(SEL_TOQUE).forEach(function (e) { var t = norm(textoDe(e)); if (t && visible(e)) vistos[t] = 1; });
       return Object.keys(vistos).slice(0, 80);
     }
+    function selectsParaDiagnostico() {
+      return todos('select').slice(0, 20).map(function (s) {
+        var o = s.options[s.selectedIndex];
+        return (s.id || s.name || '?') + ' | opciones:' + s.options.length + ' | elegida:' + (o ? o.text.trim().slice(0, 30) : '') +
+          ' | visible:' + visible(s) + (s.nextElementSibling && s.nextElementSibling.classList.contains('select2') ? ' | select2:' + visible(s.nextElementSibling) : '');
+      });
+    }
     var anterior = null, reintentado = false;
     function paso() {
       if (saliendo) return;
@@ -131,7 +138,7 @@
       }
       (function intento() {
         if (saliendo) return;
-        var e = buscar(p, pasos[i - 1]);
+        var e = buscar(p, pasos[i - 1], Date.now() - inicio > 4000);
         if (e) {
           enviar({ tipo: 'paso', i: base + i });
           i++;
@@ -144,7 +151,7 @@
             reintentado = true; tocar(anterior);
           }
           setTimeout(intento, 300);
-        } else enviar({ tipo: 'ruta', ok: false, i: base + i, visibles: visiblesParaDiagnostico(), marcos: documentos().length, url: location.href });
+        } else enviar({ tipo: 'ruta', ok: false, i: base + i, visibles: visiblesParaDiagnostico(), marcos: documentos().length, url: location.href, selects: selectsParaDiagnostico() });
       })();
     }
     paso();

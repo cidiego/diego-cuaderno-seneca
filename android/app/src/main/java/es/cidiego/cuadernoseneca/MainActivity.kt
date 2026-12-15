@@ -408,6 +408,7 @@ ${leer("app.js")}
             .put("marcos", d.optInt("marcos"))
             .put("url", d.optString("url"))
             .put("visibles", d.optJSONArray("visibles") ?: JSONArray())
+            .put("selects", d.optJSONArray("selects") ?: JSONArray())
         AlertDialog.Builder(this)
             .setTitle("No encuentro «$paso»")
             .setMessage(
