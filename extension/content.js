@@ -159,7 +159,7 @@
     limpiarVG(t);
     const w = t.tHead.rows[0].cells[1].getBoundingClientRect().width;   // anchura natural de la columna de nombres
     if (!w) return;                                                      // tabla todavía oculta: se reintenta luego
-    t.style.setProperty('--sn-w-nombre', Math.round(w * 0.6) + 'px');   // 100 % − 40 %
+    t.style.setProperty('--sn-w-nombre', Math.round(w * 0.5) + 'px');   // 100 % − 50 %
     filasVG(t).forEach(r => {
       r.cells[1].classList.add('sn-nombre');
       [r.cells[0], r.cells[1]].map(x => {

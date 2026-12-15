@@ -42,7 +42,7 @@
   }, true);
   // Elección en desplegables (por ejemplo, el grupo del cuaderno)
   function cambioSelect(s) {
-    if (!s || s.tagName !== 'SELECT' || s.closest('.sn-panel,.sn-imp')) return;
+    if (!s || s.tagName !== 'SELECT' || s.__snSilencio || s.closest('.sn-panel,.sn-imp')) return;
     var o = s.options[s.selectedIndex];
     enviar({ tipo: 'clic', t: '', s: selectorDe(s), v: s.value, o: o ? o.text.trim() : s.value });
   }
@@ -79,7 +79,7 @@
     function elegir(s, p) {
       var o = [].slice.call(s.options).filter(function (x) { return norm(x.text) === norm(p.o); })[0] ||
               [].slice.call(s.options).filter(function (x) { return x.value === p.v; })[0];
-      if (o && s.value !== o.value) poner(s, o.value);
+      if (o && s.value !== o.value) { s.__snSilencio = true; poner(s, o.value); s.__snSilencio = false; }
     }
     // Tras tocar un icono, el elemento que contiene ese icono (p. ej. la categoría «Alumnado»)
     // no puede ser el paso siguiente aunque tenga el mismo texto (el submenú «Alumnado»).
@@ -151,17 +151,33 @@
     return 'ok';
   };
 
-  // 3. Perfil (alumnado / profesorado): se recuerda la última elección
-  [].slice.call(document.querySelectorAll('select')).forEach(function (s) {
-    if (s.options.length > 5) return;
-    var tx = [].slice.call(s.options).map(function (o) { return o.text; }).join(' ');
-    if (!/alumn/i.test(tx) || !/profes/i.test(tx)) return;
-    s.addEventListener('change', function () { try { localStorage.setItem('snPerfil', s.value); } catch (e) {} });
-    try {
-      var g = localStorage.getItem('snPerfil');
-      if (g !== null && s.value !== g && [].slice.call(s.options).some(function (o) { return o.value === g; })) poner(s, g);
-    } catch (e) {}
-  });
+  // 3. Perfil (alumnado / profesorado): se recuerda la última elección.
+  //    Séneca dibuja el desplegable tarde (y de nuevo tras entrar), así que se vigila la página.
+  function aplicarPerfil() {
+    [].slice.call(document.querySelectorAll('select')).forEach(function (s) {
+      if (s.__snPerfil || s.options.length > 6) return;
+      var tx = [].slice.call(s.options).map(function (o) { return o.text; }).join(' ');
+      if (!/alumn/i.test(tx) || !/profes/i.test(tx)) return;
+      s.__snPerfil = true;
+      var guardar = function () {
+        try {
+          var o = s.options[s.selectedIndex];
+          if (o) localStorage.setItem('snPerfil', JSON.stringify({ v: s.value, t: norm(o.text) }));
+        } catch (e) {}
+      };
+      try {
+        var g = JSON.parse(localStorage.getItem('snPerfil') || 'null');
+        if (g) {
+          var o = [].slice.call(s.options).filter(function (x) { return x.value === g.v && norm(x.text) === g.t; })[0] ||
+                  [].slice.call(s.options).filter(function (x) { return norm(x.text) === g.t; })[0];
+          if (o && s.value !== o.value) { s.__snSilencio = true; poner(s, o.value); s.__snSilencio = false; }
+        }
+      } catch (e) {}
+      s.addEventListener('change', guardar);
+    });
+  }
+  aplicarPerfil();
+  try { new MutationObserver(aplicarPerfil).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
   // 4. Inicio de sesión guardado
   var pass = [].slice.call(document.querySelectorAll('input[type=password]')).filter(visible)[0];
