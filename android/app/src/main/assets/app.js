@@ -35,14 +35,35 @@
   document.addEventListener('click', function (ev) {
     var e = ev.target.closest('a,button,[role=menuitem],[role=button],[role=tab],[onclick],li,span,i');
     if (!e || e.closest('.sn-chip,.sn-panel,.sn-bar,.sn-imp')) return;
+    if (ev.target.closest('select,option,input,textarea,label')) return;
     enviar({ tipo: 'clic', t: textoDe(e), s: selectorDe(e) });
   }, true);
+  // Elección en desplegables (por ejemplo, el grupo del cuaderno)
+  function cambioSelect(s) {
+    if (!s || s.tagName !== 'SELECT' || s.closest('.sn-panel,.sn-imp')) return;
+    var o = s.options[s.selectedIndex];
+    enviar({ tipo: 'clic', t: '', s: selectorDe(s), v: s.value, o: o ? o.text.trim() : s.value });
+  }
+  document.addEventListener('change', function (ev) { cambioSelect(ev.target); }, true);
+  if (jq) jq(document).on('change', 'select', function () { cambioSelect(this); });
 
   // Repetición de un recorrido grabado
   window.__snRuta = function (pasos, base) {
     var i = 0;
+    function buscarSelect(p) {
+      var todos = [].slice.call(document.querySelectorAll('select'));
+      var tiene = function (s) { return [].slice.call(s.options).some(function (o) { return o.value === p.v || o.text.trim() === p.o; }); };
+      var porSel = []; try { porSel = [].slice.call(document.querySelectorAll(p.s)).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
+      return porSel[0] || todos.filter(tiene)[0] || null;
+    }
+    function elegir(s, p) {
+      var o = [].slice.call(s.options).filter(function (x) { return x.text.trim() === p.o; })[0] ||
+              [].slice.call(s.options).filter(function (x) { return x.value === p.v; })[0];
+      if (o && s.value !== o.value) poner(s, o.value);
+    }
     function buscar(p) {
       var cand;
+      if (p.v !== undefined) return buscarSelect(p);
       if (p.t) {
         cand = [].slice.call(document.querySelectorAll('a,button,[role=menuitem],[role=button],[role=tab],[onclick],li,span,i'))
           .filter(function (e) { return visible(e) && textoDe(e) === p.t; });
@@ -64,7 +85,7 @@
         if (e) {
           enviar({ tipo: 'paso', i: base + i });
           i++;
-          e.click();
+          if (p.v !== undefined) elegir(e, p); else e.click();
           setTimeout(paso, 600);
         } else if (Date.now() - inicio < 5000) setTimeout(intento, 250);
         else enviar({ tipo: 'ruta', ok: false, i: base + i });

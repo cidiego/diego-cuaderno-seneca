@@ -23,6 +23,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -76,7 +78,9 @@ class MainActivity : AppCompatActivity() {
     private val atajos = listOf(
         Atajo(R.id.b_presencia, "atajo_presencia", "Control presencial"),
         Atajo(R.id.b_lista, "atajo_lista", "Pasar lista"),
-        Atajo(R.id.b_cuaderno, "atajo_cuaderno", "Cuaderno del profesorado"),
+        Atajo(R.id.b_cuaderno, "atajo_cuaderno", "Cuaderno 1"),
+        Atajo(R.id.b_cuaderno2, "atajo_cuaderno2", "Cuaderno 2"),
+        Atajo(R.id.b_cuaderno3, "atajo_cuaderno3", "Cuaderno 3"),
     )
 
     companion object {
@@ -267,9 +271,12 @@ ${leer("app.js")}
 
     // ---------- Accesos directos: grabar y repetir el recorrido ----------
 
+    private fun nombre(a: Atajo) = prefs.getString(a.clave + "_nombre", null) ?: a.nombre
+
     private fun configurarBarra() {
         for (a in atajos) {
             val b = findViewById<MaterialButton>(a.boton)
+            b.text = nombre(a)
             b.setOnClickListener { if (grabando == null) abrirAtajo(a) else aviso("Pulsa «Terminar» para acabar la grabación") }
             b.setOnLongClickListener { if (grabando == null) prepararGrabacion(a); true }
         }
@@ -278,7 +285,7 @@ ${leer("app.js")}
 
     private fun prepararGrabacion(a: Atajo) {
         AlertDialog.Builder(this)
-            .setTitle("Grabar «${a.nombre}»")
+            .setTitle("Grabar «${nombre(a)}»")
             .setMessage(
                 "1. Pulsa «Grabar».\n" +
                 "2. Entra en la pantalla por el menú de Séneca, como haces siempre.\n" +
@@ -292,7 +299,7 @@ ${leer("app.js")}
     private fun empezarGrabacion(a: Atajo) {
         grabando = a
         while (pasosGrabados.length() > 0) pasosGrabados.remove(0)
-        val sb = Snackbar.make(web, "● Grabando «${a.nombre}»…", Snackbar.LENGTH_INDEFINITE)
+        val sb = Snackbar.make(web, "● Grabando «${nombre(a)}»…", Snackbar.LENGTH_INDEFINITE)
         sb.setAnchorView(barra)
         sb.setAction("Terminar") { terminarGrabacion() }
         sb.show()
@@ -303,18 +310,24 @@ ${leer("app.js")}
         if (grabando == null) return
         val t = d.optString("t")
         val s = d.optString("s")
+        val v = d.optString("v", "")
         if (t.isEmpty() && s.isEmpty()) return
         val n = pasosGrabados.length()
         if (n > 0) {
             val u = pasosGrabados.getJSONObject(n - 1)
-            if (u.optString("t") == t && u.optString("s") == s) return
+            if (u.optString("t") == t && u.optString("s") == s && u.optString("v", "") == v) return
         }
-        pasosGrabados.put(JSONObject().put("t", t).put("s", s))
+        val paso = JSONObject().put("t", t).put("s", s)
+        if (d.has("v")) paso.put("v", v).put("o", d.optString("o"))
+        pasosGrabados.put(paso)
         avisoGrabando?.setText("● Grabando: " + describir(pasosGrabados))
     }
 
     private fun describir(p: JSONArray): String =
-        (0 until p.length()).joinToString(" › ") { p.getJSONObject(it).optString("t").ifEmpty { "(icono)" } }
+        (0 until p.length()).joinToString(" › ") {
+            val x = p.getJSONObject(it)
+            if (x.has("v")) "[${x.optString("o")}]" else x.optString("t").ifEmpty { "(icono)" }
+        }
 
     private fun terminarGrabacion() {
         val a = grabando ?: return
@@ -323,11 +336,22 @@ ${leer("app.js")}
         avisoGrabando = null
         if (pasosGrabados.length() == 0) { aviso("No se grabó ningún toque. Vuelve a intentarlo."); return }
         val copia = JSONArray(pasosGrabados.toString())
+        val campo = EditText(this)
+        campo.setText(nombre(a))
+        campo.setSelectAllOnFocus(true)
+        campo.maxLines = 1
+        val marco = FrameLayout(this)
+        val m = (20 * resources.displayMetrics.density).toInt()
+        marco.setPadding(m, 0, m, 0)
+        marco.addView(campo)
         AlertDialog.Builder(this)
-            .setTitle("Guardar «${a.nombre}»")
-            .setMessage("Recorrido grabado:\n\n" + describir(copia))
+            .setTitle("Guardar acceso")
+            .setMessage("Recorrido grabado:\n\n" + describir(copia) + "\n\nNombre del botón:")
+            .setView(marco)
             .setPositiveButton("Guardar") { _, _ ->
-                prefs.edit().putString(a.clave + "_ruta", copia.toString()).apply()
+                val n = campo.text.toString().trim().ifEmpty { a.nombre }.take(14)
+                prefs.edit().putString(a.clave + "_ruta", copia.toString()).putString(a.clave + "_nombre", n).apply()
+                findViewById<MaterialButton>(a.boton).text = n
                 aviso("Guardado. Un toque te llevará allí.")
             }
             .setNegativeButton("Descartar", null)
@@ -338,7 +362,7 @@ ${leer("app.js")}
         val guardada = prefs.getString(a.clave + "_ruta", null)
         if (guardada == null) {
             AlertDialog.Builder(this)
-                .setTitle(a.nombre)
+                .setTitle(nombre(a))
                 .setMessage("Todavía no has grabado este acceso.\n\nMantén pulsado el botón y pulsa «Grabar».")
                 .setPositiveButton("Vale", null)
                 .show()
@@ -489,11 +513,12 @@ ${leer("app.js")}
         })
         opciones.add("Borrar los accesos grabados" to {
             AlertDialog.Builder(this)
-                .setMessage("¿Borrar los tres accesos de la barra inferior?")
+                .setMessage("¿Borrar todos los accesos de la barra inferior?")
                 .setPositiveButton("Borrar") { _, _ ->
                     val e = prefs.edit()
-                    atajos.forEach { e.remove(it.clave); e.remove(it.clave + "_ruta") }
+                    atajos.forEach { e.remove(it.clave); e.remove(it.clave + "_ruta"); e.remove(it.clave + "_nombre") }
                     e.apply()
+                    atajos.forEach { findViewById<MaterialButton>(it.boton).text = it.nombre }
                     aviso("Accesos borrados")
                 }
                 .setNegativeButton("Cancelar", null).show()

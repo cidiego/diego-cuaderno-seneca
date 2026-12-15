@@ -32,30 +32,54 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/barra"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/b_presencia"
-            style="@style/BotonBarra"
-            android:text="Presencia"
-            app:icon="@drawable/ic_reloj" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/b_lista"
-            style="@style/BotonBarra"
-            android:text="Pasar lista"
-            app:icon="@drawable/ic_lista" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_presencia"
+                style="@style/BotonBarra"
+                android:text="Presencia"
+                app:icon="@drawable/ic_reloj" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/b_cuaderno"
-            style="@style/BotonBarra"
-            android:text="Cuaderno"
-            app:icon="@drawable/ic_libro" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_lista"
+                style="@style/BotonBarra"
+                android:text="Pasar lista"
+                app:icon="@drawable/ic_lista" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/b_mas"
-            style="@style/BotonBarra"
-            android:text="Más"
-            app:icon="@drawable/ic_mas" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_mas"
+                style="@style/BotonBarra"
+                android:text="Más"
+                app:icon="@drawable/ic_mas" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_cuaderno"
+                style="@style/BotonBarra"
+                android:text="Cuaderno 1"
+                app:icon="@drawable/ic_libro" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_cuaderno2"
+                style="@style/BotonBarra"
+                android:text="Cuaderno 2"
+                app:icon="@drawable/ic_libro" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/b_cuaderno3"
+                style="@style/BotonBarra"
+                android:text="Cuaderno 3"
+                app:icon="@drawable/ic_libro" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
