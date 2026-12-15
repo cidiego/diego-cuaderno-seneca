@@ -71,7 +71,7 @@
     window.addEventListener('beforeunload', function () { saliendo = true; });
     window.addEventListener('pagehide', function () { saliendo = true; });
     function buscarSelect(p) {
-      var tiene = function (s) { return (visible(s) || s.classList.contains('select2-hidden-accessible')) && [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
+      var tiene = function (s) { return (s.classList.contains('select2-hidden-accessible') ? !!(s.nextElementSibling && s.nextElementSibling.classList.contains('select2') && visible(s.nextElementSibling)) : visible(s)) && [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
       var sel = todos('select');
       var porSel = []; try { porSel = todos(p.s).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
       return porSel[0] || sel.filter(tiene)[0] || null;
