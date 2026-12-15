@@ -249,6 +249,36 @@ ${leer("app.js")}
         respuesta.postMessage(r.toString())
     }
 
+    private fun pedirLoginManual() {
+        val caja = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(56, 24, 56, 0)
+        }
+        val eu = EditText(this).apply {
+            hint = "Usuario"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        val ep = EditText(this).apply {
+            hint = "Clave"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        caja.addView(eu); caja.addView(ep)
+        AlertDialog.Builder(this)
+            .setTitle("Guardar inicio de sesión")
+            .setMessage("Se guardan cifrados en este dispositivo y la app entrará sola.")
+            .setView(caja)
+            .setPositiveButton("Guardar") { _, _ ->
+                val u = eu.text.toString().trim(); val p = ep.text.toString()
+                val cu = Caja.cifrar(u); val cp = Caja.cifrar(p)
+                if (u.isNotEmpty() && p.isNotEmpty() && cu != null && cp != null) {
+                    prefs.edit().putString("login_u", cu).putString("login_p", cp).remove("login_no_preguntar").apply()
+                    aviso("Inicio de sesión guardado")
+                } else aviso("No se ha guardado: faltan datos")
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
     private fun ofrecerGuardarLogin(u: String, p: String) {
         if (u.isBlank() || p.isBlank()) return
         val guardadoU = Caja.descifrar(prefs.getString("login_u", null))
@@ -527,6 +557,7 @@ ${leer("app.js")}
             aplicarAgente()
             web.reload()
         })
+        opciones.add((if (hayLogin) "Cambiar usuario y contraseña" else "Escribir usuario y contraseña para guardarlos") to { pedirLoginManual() })
         if (hayLogin) {
             opciones.add((if (auto) "Entrar automáticamente: sí" else "Entrar automáticamente: no") to {
                 prefs.edit().putBoolean("login_auto", !auto).apply()

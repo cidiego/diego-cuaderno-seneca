@@ -208,6 +208,9 @@
     if (e.key === 'Enter' && e.target && e.target.type === 'password') capturar();
   }, true);
   document.addEventListener('submit', function () { if (campoPass()) capturar(); }, true);
+  // El autorrelleno del teléfono a veces no avisa a la página: se mira también al salir del formulario
+  window.addEventListener('pagehide', function () { if (campoPass()) capturar(); }, true);
+  document.addEventListener('visibilitychange', function () { if (document.hidden && campoPass()) capturar(); }, true);
   function detectarLogin() {
     var pass = campoPass();
     if (!pass || pass.__snLogin) return;
