@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.security.KeyChain
 import android.view.View
 import android.webkit.ClientCertRequest
@@ -28,15 +30,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.webkit.WebSettingsCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -45,9 +50,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progreso: LinearProgressIndicator
     private lateinit var barra: View
     private lateinit var prefs: SharedPreferences
+    private val hilo = Handler(Looper.getMainLooper())
     private var script = ""
     private var subida: ValueCallback<Array<Uri>>? = null
     private var ultimoAtras = 0L
+
+    // Grabación de un acceso directo (los toques en el menú de Séneca)
+    private var grabando: Atajo? = null
+    private val pasosGrabados = JSONArray()
+    private var avisoGrabando: Snackbar? = null
+
+    // Reproducción de un acceso directo
+    private var ruta: JSONArray? = null
+    private var rutaIdx = 0
+    private var rutaHasta = 0L
 
     private val selectorArchivos =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -55,7 +71,6 @@ class MainActivity : AppCompatActivity() {
             subida = null
         }
 
-    /** Botones de la barra inferior que guardan una página de Séneca. */
     private data class Atajo(val boton: Int, val clave: String, val nombre: String)
 
     private val atajos = listOf(
@@ -81,7 +96,6 @@ class MainActivity : AppCompatActivity() {
         progreso = findViewById(R.id.progreso)
         barra = findViewById(R.id.barra)
 
-        // Barras del sistema: iconos claros sobre el azul y la barra inferior oculta con el teclado abierto
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         val raiz = findViewById<View>(R.id.raiz)
         ViewCompat.setOnApplyWindowInsetsListener(raiz) { v, insets ->
@@ -106,15 +120,15 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(INICIO)
 
-        if (!prefs.getBoolean("ayuda_vista", false)) {
+        if (!prefs.getBoolean("ayuda_ruta_vista", false)) {
             AlertDialog.Builder(this)
-                .setTitle("Atajos de la barra inferior")
+                .setTitle("Accesos directos de la barra inferior")
                 .setMessage(
-                    "Entra en Séneca y navega hasta el Control presencial, la pantalla de pasar lista o el Cuaderno.\n\n" +
-                    "Cuando estés en esa página, MANTÉN PULSADO el botón correspondiente de la barra inferior para guardarla. " +
-                    "Desde entonces, un toque te llevará directamente allí."
+                    "Para preparar un botón (Presencia, Pasar lista o Cuaderno), MANTENLO PULSADO y pulsa «Grabar».\n\n" +
+                    "Después entra en la pantalla por el menú de Séneca, como siempre, y pulsa «Terminar».\n\n" +
+                    "La app recordará ese recorrido y lo hará sola cada vez que toques el botón."
                 )
-                .setPositiveButton("Entendido") { _, _ -> prefs.edit().putBoolean("ayuda_vista", true).apply() }
+                .setPositiveButton("Entendido") { _, _ -> prefs.edit().putBoolean("ayuda_ruta_vista", true).apply() }
                 .show()
         }
     }
@@ -124,7 +138,6 @@ class MainActivity : AppCompatActivity() {
     private fun leer(nombre: String): String =
         try { assets.open(nombre).bufferedReader().use { it.readText() } } catch (e: Exception) { "" }
 
-    /** Junta styles.css + content.js de la extensión y los añadidos para móvil en un solo script. */
     private fun prepararScript() {
         val css = leer("styles.css") + "\n" + leer("app.css")
         script = """
@@ -168,7 +181,6 @@ ${leer("app.js")}
         s.textZoom = prefs.getInt("texto", 100)
         aplicarAgente()
 
-        // Modo oscuro: el WebView oscurece Séneca cuando el tema de la app es oscuro
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, true)
         }
@@ -176,7 +188,21 @@ ${leer("app.js")}
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
-        // En todos los marcos de Séneca, como la extensión (all_frames)
+        // Canal con la página: solo lo ven las páginas de Séneca
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "DCSApp", setOf("https://$HOST"),
+                object : WebViewCompat.WebMessageListener {
+                    override fun onPostMessage(
+                        view: WebView, message: WebMessageCompat, sourceOrigin: Uri,
+                        isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy
+                    ) {
+                        val texto = message.data ?: return
+                        val d = try { JSONObject(texto) } catch (e: Exception) { return }
+                        mensaje(d, isMainFrame, replyProxy)
+                    }
+                })
+        }
+
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, script, setOf("https://$HOST"))
         }
@@ -186,7 +212,6 @@ ${leer("app.js")}
         web.setDownloadListener { url, ua, cd, mime, _ -> descargar(url, ua, cd, mime) }
     }
 
-    /** Séneca está pensada para ordenador: por defecto se presenta como navegador de escritorio. */
     private fun aplicarAgente() {
         val base = WebSettings.getDefaultUserAgent(this)
         web.settings.userAgentString = if (prefs.getBoolean("escritorio", true)) {
@@ -195,6 +220,162 @@ ${leer("app.js")}
                 .replace("Version/4.0 ", "")
         } else base
     }
+
+    // ---------- Mensajes desde la página ----------
+
+    private fun mensaje(d: JSONObject, principal: Boolean, respuesta: JavaScriptReplyProxy) {
+        when (d.optString("tipo")) {
+            "clic" -> grabarPaso(d)
+            "listo" -> if (principal) continuarRuta()
+            "paso" -> rutaIdx = d.optInt("i") + 1
+            "ruta" -> finRuta(d.optBoolean("ok"), d.optInt("i"))
+            "pideLogin" -> responderLogin(respuesta)
+            "credenciales" -> ofrecerGuardarLogin(d.optString("u"), d.optString("p"))
+        }
+    }
+
+    // ---------- Inicio de sesión guardado ----------
+
+    private fun responderLogin(respuesta: JavaScriptReplyProxy) {
+        val u = Caja.descifrar(prefs.getString("login_u", null)) ?: return
+        val p = Caja.descifrar(prefs.getString("login_p", null)) ?: return
+        val r = JSONObject().put("tipo", "login").put("u", u).put("p", p)
+            .put("auto", prefs.getBoolean("login_auto", true))
+        respuesta.postMessage(r.toString())
+    }
+
+    private fun ofrecerGuardarLogin(u: String, p: String) {
+        if (u.isBlank() || p.isBlank()) return
+        val guardadoU = Caja.descifrar(prefs.getString("login_u", null))
+        val guardadoP = Caja.descifrar(prefs.getString("login_p", null))
+        if (u == guardadoU && p == guardadoP) return
+        if (guardadoU == null && prefs.getBoolean("login_no_preguntar", false)) return
+        AlertDialog.Builder(this)
+            .setTitle("¿Recordar el inicio de sesión?")
+            .setMessage("La app guardará tu usuario y contraseña cifrados en este dispositivo y entrará en Séneca automáticamente.\n\nUsuario: $u")
+            .setPositiveButton("Guardar") { _, _ ->
+                val cu = Caja.cifrar(u)
+                val cp = Caja.cifrar(p)
+                if (cu != null && cp != null) {
+                    prefs.edit().putString("login_u", cu).putString("login_p", cp).apply()
+                    aviso("Inicio de sesión guardado")
+                } else aviso("No se pudo guardar en este dispositivo")
+            }
+            .setNegativeButton("Ahora no") { _, _ -> prefs.edit().putBoolean("login_no_preguntar", true).apply() }
+            .show()
+    }
+
+    // ---------- Accesos directos: grabar y repetir el recorrido ----------
+
+    private fun configurarBarra() {
+        for (a in atajos) {
+            val b = findViewById<MaterialButton>(a.boton)
+            b.setOnClickListener { if (grabando == null) abrirAtajo(a) else aviso("Pulsa «Terminar» para acabar la grabación") }
+            b.setOnLongClickListener { if (grabando == null) prepararGrabacion(a); true }
+        }
+        findViewById<MaterialButton>(R.id.b_mas).setOnClickListener { menu() }
+    }
+
+    private fun prepararGrabacion(a: Atajo) {
+        AlertDialog.Builder(this)
+            .setTitle("Grabar «${a.nombre}»")
+            .setMessage(
+                "1. Pulsa «Grabar».\n" +
+                "2. Entra en la pantalla por el menú de Séneca, como haces siempre.\n" +
+                "3. Cuando estés en ella, pulsa «Terminar» (abajo)."
+            )
+            .setPositiveButton("Grabar") { _, _ -> empezarGrabacion(a) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun empezarGrabacion(a: Atajo) {
+        grabando = a
+        while (pasosGrabados.length() > 0) pasosGrabados.remove(0)
+        val sb = Snackbar.make(web, "● Grabando «${a.nombre}»…", Snackbar.LENGTH_INDEFINITE)
+        sb.setAnchorView(barra)
+        sb.setAction("Terminar") { terminarGrabacion() }
+        sb.show()
+        avisoGrabando = sb
+    }
+
+    private fun grabarPaso(d: JSONObject) {
+        if (grabando == null) return
+        val t = d.optString("t")
+        val s = d.optString("s")
+        if (t.isEmpty() && s.isEmpty()) return
+        val n = pasosGrabados.length()
+        if (n > 0) {
+            val u = pasosGrabados.getJSONObject(n - 1)
+            if (u.optString("t") == t && u.optString("s") == s) return
+        }
+        pasosGrabados.put(JSONObject().put("t", t).put("s", s))
+        avisoGrabando?.setText("● Grabando: " + describir(pasosGrabados))
+    }
+
+    private fun describir(p: JSONArray): String =
+        (0 until p.length()).joinToString(" › ") { p.getJSONObject(it).optString("t").ifEmpty { "(icono)" } }
+
+    private fun terminarGrabacion() {
+        val a = grabando ?: return
+        grabando = null
+        avisoGrabando?.dismiss()
+        avisoGrabando = null
+        if (pasosGrabados.length() == 0) { aviso("No se grabó ningún toque. Vuelve a intentarlo."); return }
+        val copia = JSONArray(pasosGrabados.toString())
+        AlertDialog.Builder(this)
+            .setTitle("Guardar «${a.nombre}»")
+            .setMessage("Recorrido grabado:\n\n" + describir(copia))
+            .setPositiveButton("Guardar") { _, _ ->
+                prefs.edit().putString(a.clave + "_ruta", copia.toString()).apply()
+                aviso("Guardado. Un toque te llevará allí.")
+            }
+            .setNegativeButton("Descartar", null)
+            .show()
+    }
+
+    private fun abrirAtajo(a: Atajo) {
+        val guardada = prefs.getString(a.clave + "_ruta", null)
+        if (guardada == null) {
+            AlertDialog.Builder(this)
+                .setTitle(a.nombre)
+                .setMessage("Todavía no has grabado este acceso.\n\nMantén pulsado el botón y pulsa «Grabar».")
+                .setPositiveButton("Vale", null)
+                .show()
+            return
+        }
+        ruta = JSONArray(guardada)
+        rutaIdx = 0
+        rutaHasta = System.currentTimeMillis() + 25000
+        ejecutarRuta()
+    }
+
+    private fun ejecutarRuta() {
+        val r = ruta ?: return
+        if (System.currentTimeMillis() > rutaHasta) { ruta = null; return }
+        val resto = JSONArray()
+        for (i in rutaIdx until r.length()) resto.put(r.get(i))
+        if (resto.length() == 0) { ruta = null; return }
+        web.evaluateJavascript("window.__snRuta ? window.__snRuta($resto, $rutaIdx) : 'no'") { res ->
+            if (res == "\"no\"") hilo.postDelayed({ ejecutarRuta() }, 700)
+        }
+    }
+
+    /** Tras cambiar de página en mitad del recorrido, sigue con los pasos que faltan. */
+    private fun continuarRuta() {
+        val r = ruta ?: return
+        if (rutaIdx < r.length()) hilo.postDelayed({ ejecutarRuta() }, 500)
+    }
+
+    private fun finRuta(ok: Boolean, i: Int) {
+        val r = ruta ?: return
+        ruta = null
+        if (ok) return
+        val paso = r.optJSONObject(i)?.optString("t").orEmpty().ifEmpty { "un icono" }
+        aviso(if (i == 0) "No encuentro «$paso». ¿Has iniciado sesión en Séneca?" else "No encuentro «$paso». Vuelve a grabar el acceso.")
+    }
+
+    // ---------- Clientes del WebView ----------
 
     private inner class Cliente : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -210,18 +391,18 @@ ${leer("app.js")}
 
         override fun onPageFinished(view: WebView, url: String?) {
             progreso.visibility = View.GONE
-            view.evaluateJavascript(script, null) // por si el WebView no admite scripts al inicio del documento
+            view.evaluateJavascript(script, null)
             CookieManager.getInstance().flush()
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            Snackbar.make(web, "No se pudo cargar Séneca. Revisa la conexión.", Snackbar.LENGTH_INDEFINITE)
-                .setAction("Reintentar") { web.reload() }
-                .show()
+            val sb = Snackbar.make(web, "No se pudo cargar Séneca. Revisa la conexión.", Snackbar.LENGTH_INDEFINITE)
+            sb.setAnchorView(barra)
+            sb.setAction("Reintentar") { web.reload() }
+            sb.show()
         }
 
-        // Acceso con certificado digital instalado en el dispositivo
         override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) {
             KeyChain.choosePrivateKeyAlias(this@MainActivity, { alias ->
                 if (alias == null) { request.cancel(); return@choosePrivateKeyAlias }
@@ -267,86 +448,68 @@ ${leer("app.js")}
         aviso("Descargando $nombre")
     }
 
-    // ---------- Barra inferior ----------
-
-    private fun configurarBarra() {
-        for (a in atajos) {
-            val b = findViewById<MaterialButton>(a.boton)
-            b.setOnClickListener { abrirAtajo(a) }
-            b.setOnLongClickListener { guardarAtajo(a); true }
-        }
-        findViewById<MaterialButton>(R.id.b_mas).setOnClickListener { menu() }
-    }
-
-    private fun abrirAtajo(a: Atajo) {
-        val url = prefs.getString(a.clave, null)
-        if (url == null) {
-            AlertDialog.Builder(this)
-                .setTitle(a.nombre)
-                .setMessage("Todavía no has guardado esta página.\n\nAbre «${a.nombre}» en Séneca y, estando en ella, mantén pulsado este botón.")
-                .setPositiveButton("Vale", null)
-                .show()
-        } else web.loadUrl(url)
-    }
-
-    private fun guardarAtajo(a: Atajo) {
-        val url = web.url
-        if (url == null || Uri.parse(url).host != HOST) { aviso("Primero abre la página en Séneca"); return }
-        AlertDialog.Builder(this)
-            .setTitle("Guardar «${a.nombre}»")
-            .setMessage("¿Guardar la página actual para este botón?\n\n${web.title ?: url}")
-            .setPositiveButton("Guardar") { _, _ ->
-                prefs.edit().putString(a.clave, url).apply()
-                aviso("Guardado. Un toque te traerá aquí.")
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
-    }
+    // ---------- Menú «Más» ----------
 
     private fun menu() {
         val escritorio = prefs.getBoolean("escritorio", true)
         val oscuro = prefs.getBoolean("oscuro", true)
-        val opciones = arrayOf(
-            "Inicio de Séneca",
-            "Recargar",
-            "Tamaño del texto (${web.settings.textZoom} %)",
-            if (escritorio) "Vista de escritorio: activada" else "Vista de escritorio: desactivada",
-            "Abrir esta página en el navegador",
-            "Borrar los atajos guardados",
-            "Acerca de",
-            if (oscuro) "Modo oscuro: activado" else "Modo oscuro: desactivado",
-        )
-        AlertDialog.Builder(this)
-            .setItems(opciones) { _, i ->
-                when (i) {
-                    0 -> web.loadUrl(INICIO)
-                    1 -> web.reload()
-                    2 -> elegirTexto()
-                    3 -> { prefs.edit().putBoolean("escritorio", !escritorio).apply(); aplicarAgente(); web.reload() }
-                    4 -> web.url?.let { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } catch (e: ActivityNotFoundException) { } }
-                    5 -> AlertDialog.Builder(this)
-                        .setMessage("¿Borrar los tres atajos de la barra inferior?")
-                        .setPositiveButton("Borrar") { _, _ ->
-                            val e = prefs.edit(); atajos.forEach { e.remove(it.clave) }; e.apply(); aviso("Atajos borrados")
-                        }
-                        .setNegativeButton("Cancelar", null).show()
-                    6 -> AlertDialog.Builder(this)
-                        .setTitle("Cuaderno Séneca ${BuildConfig.VERSION_NAME}")
-                        .setMessage(
-                            "Abre Séneca con las mejoras de la extensión Diego Cuaderno Seneca.\n\n" +
-                            "No es una aplicación oficial ni está afiliada a la Junta de Andalucía. " +
-                            "No recopila ni envía datos: todo ocurre en el dispositivo.\n\n" +
-                            "El botón «D» de la esquina inferior izquierda de Séneca abre las opciones de la extensión."
-                        )
-                        .setPositiveButton("Cerrar", null).show()
-                    7 -> {
-                        prefs.edit().putBoolean("oscuro", !oscuro).apply()
-                        AppCompatDelegate.setDefaultNightMode(
-                            if (!oscuro) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-                        )
-                    }
+        val hayLogin = prefs.getString("login_u", null) != null
+        val auto = prefs.getBoolean("login_auto", true)
+        val opciones = mutableListOf<Pair<String, () -> Unit>>()
+        opciones.add("Inicio de Séneca" to { web.loadUrl(INICIO) })
+        opciones.add("Recargar" to { web.reload() })
+        opciones.add("Tamaño del texto (${web.settings.textZoom} %)" to { elegirTexto() })
+        opciones.add((if (oscuro) "Modo oscuro: activado" else "Modo oscuro: desactivado") to {
+            prefs.edit().putBoolean("oscuro", !oscuro).apply()
+            AppCompatDelegate.setDefaultNightMode(
+                if (!oscuro) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+        })
+        opciones.add((if (escritorio) "Vista de escritorio: activada" else "Vista de escritorio: desactivada") to {
+            prefs.edit().putBoolean("escritorio", !escritorio).apply()
+            aplicarAgente()
+            web.reload()
+        })
+        if (hayLogin) {
+            opciones.add((if (auto) "Entrar automáticamente: sí" else "Entrar automáticamente: no") to {
+                prefs.edit().putBoolean("login_auto", !auto).apply()
+            })
+            opciones.add("Olvidar usuario y contraseña" to {
+                prefs.edit().remove("login_u").remove("login_p").remove("login_no_preguntar").apply()
+                aviso("Usuario y contraseña olvidados")
+            })
+        } else if (prefs.getBoolean("login_no_preguntar", false)) {
+            opciones.add("Ofrecer guardar el inicio de sesión" to {
+                prefs.edit().remove("login_no_preguntar").apply()
+                aviso("La próxima vez que entres te lo preguntará")
+            })
+        }
+        opciones.add("Abrir esta página en el navegador" to {
+            web.url?.let { u -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (e: ActivityNotFoundException) { } }
+        })
+        opciones.add("Borrar los accesos grabados" to {
+            AlertDialog.Builder(this)
+                .setMessage("¿Borrar los tres accesos de la barra inferior?")
+                .setPositiveButton("Borrar") { _, _ ->
+                    val e = prefs.edit()
+                    atajos.forEach { e.remove(it.clave); e.remove(it.clave + "_ruta") }
+                    e.apply()
+                    aviso("Accesos borrados")
                 }
-            }
+                .setNegativeButton("Cancelar", null).show()
+        })
+        opciones.add("Acerca de" to {
+            AlertDialog.Builder(this)
+                .setTitle("Cuaderno Séneca ${BuildConfig.VERSION_NAME}")
+                .setMessage(
+                    "Abre Séneca con las mejoras de la extensión Diego Cuaderno Seneca.\n\n" +
+                    "No es una aplicación oficial ni está afiliada a la Junta de Andalucía. " +
+                    "No envía datos a nadie: todo, incluida la contraseña si la guardas, se queda cifrado en el dispositivo."
+                )
+                .setPositiveButton("Cerrar", null).show()
+        })
+        AlertDialog.Builder(this)
+            .setItems(opciones.map { it.first }.toTypedArray()) { _, i -> opciones[i].second() }
             .show()
     }
 

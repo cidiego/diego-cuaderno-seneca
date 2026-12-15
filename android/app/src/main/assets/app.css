@@ -6,3 +6,6 @@ html.sn-app .sn-nums button.sn-dec { height: 34px; }
 html.sn-app #select2-selecbuscadoralumnado-results .select2-results__option { padding: 13px 14px; }
 html.sn-app .sn-imp { left: 8px; right: 8px; width: auto; }
 html.sn-app .sn-panel { width: min(310px, 90vw); }
+/* Botones X de cerrar pestañas, más grandes para el dedo */
+html.sn-app .sn-x { min-width: 34px !important; min-height: 34px !important; font-size: 22px !important;
+  display: inline-flex !important; align-items: center; justify-content: center; line-height: 1 !important; }
