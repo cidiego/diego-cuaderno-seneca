@@ -71,7 +71,7 @@
     window.addEventListener('beforeunload', function () { saliendo = true; });
     window.addEventListener('pagehide', function () { saliendo = true; });
     function buscarSelect(p) {
-      var tiene = function (s) { return [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
+      var tiene = function (s) { return (visible(s) || s.classList.contains('select2-hidden-accessible')) && [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
       var sel = todos('select');
       var porSel = []; try { porSel = todos(p.s).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
       return porSel[0] || sel.filter(tiene)[0] || null;
@@ -90,7 +90,9 @@
         if (!cand.length) cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && norm(e.textContent || '') === t; });
         if (cand.length) {
           var interior = cand.filter(function (e) { return !cand.some(function (o) { return o !== e && e.contains(o); }); });
-          return interior[0] || cand[0];
+          // Entre los que tienen el mismo texto, el que coincide con lo grabado (p. ej. a.nav-link del menú)
+          var igual = function (e) { try { return e.matches(p.s) || !!e.closest(p.s); } catch (x) { return false; } };
+          return interior.filter(igual)[0] || cand.filter(igual)[0] || interior[0] || cand[0];
         }
         return null;
       }
@@ -109,12 +111,13 @@
       todos(SEL_TOQUE).forEach(function (e) { var t = norm(textoDe(e)); if (t && visible(e)) vistos[t] = 1; });
       return Object.keys(vistos).slice(0, 80);
     }
+    var anterior = null, reintentado = false;
     function paso() {
       if (saliendo) return;
       if (i >= pasos.length) { enviar({ tipo: 'ruta', ok: true, i: base + i }); return; }
       var p = pasos[i], inicio = Date.now();
-      // Un toque en un icono (por ejemplo ☰) se salta si lo siguiente ya está a la vista
-      if (!p.t && p.v === undefined && pasos[i + 1] && buscar(pasos[i + 1])) {
+      // Un toque se salta si lo que viene después ya está a la vista (menú ya abierto, ya estamos en la pantalla…)
+      if (p.v === undefined && pasos[i + 1] && buscar(pasos[i + 1])) {
         enviar({ tipo: 'paso', i: base + i }); i++; return paso();
       }
       (function intento() {
@@ -123,10 +126,16 @@
         if (e) {
           enviar({ tipo: 'paso', i: base + i });
           i++;
-          if (p.v !== undefined) elegir(e, p); else tocar(e);
+          if (p.v !== undefined) { elegir(e, p); anterior = null; } else { tocar(e); anterior = e; }
+          reintentado = false;
           setTimeout(paso, 800);
-        } else if (Date.now() - inicio < 12000) setTimeout(intento, 300);
-        else enviar({ tipo: 'ruta', ok: false, i: base + i, visibles: visiblesParaDiagnostico(), marcos: documentos().length, url: location.href });
+        } else if (Date.now() - inicio < 12000) {
+          // Si el toque anterior cerró lo que estaba abierto, se repite una vez
+          if (!reintentado && anterior && Date.now() - inicio > 2500 && anterior.isConnected && visible(anterior)) {
+            reintentado = true; tocar(anterior);
+          }
+          setTimeout(intento, 300);
+        } else enviar({ tipo: 'ruta', ok: false, i: base + i, visibles: visiblesParaDiagnostico(), marcos: documentos().length, url: location.href });
       })();
     }
     paso();
