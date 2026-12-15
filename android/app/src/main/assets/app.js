@@ -81,13 +81,22 @@
               [].slice.call(s.options).filter(function (x) { return x.value === p.v; })[0];
       if (o && s.value !== o.value) poner(s, o.value);
     }
-    function buscar(p) {
+    // Tras tocar un icono, el elemento que contiene ese icono (p. ej. la categoría «Alumnado»)
+    // no puede ser el paso siguiente aunque tenga el mismo texto (el submenú «Alumnado»).
+    function excluidoPor(prev) {
+      if (!prev || prev.t || prev.v !== undefined || !prev.s) return function () { return false; };
+      return function (e) {
+        var clic = e.closest('a,button,[role=menuitem],[role=button]') || e;
+        try { return !!clic.querySelector(prev.s) || clic.matches(prev.s); } catch (x) { return false; }
+      };
+    }
+    function buscar(p, prev) {
       if (p.v !== undefined) return buscarSelect(p);
-      var cand;
+      var cand, fuera = excluidoPor(prev);
       if (p.t) {
         var t = norm(p.t);
-        cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && norm(textoDe(e)) === t; });
-        if (!cand.length) cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && norm(e.textContent || '') === t; });
+        cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && !fuera(e) && norm(textoDe(e)) === t; });
+        if (!cand.length) cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && !fuera(e) && norm(e.textContent || '') === t; });
         if (cand.length) {
           var interior = cand.filter(function (e) { return !cand.some(function (o) { return o !== e && e.contains(o); }); });
           // Entre los que tienen el mismo texto, el que coincide con lo grabado (p. ej. a.nav-link del menú)
@@ -117,12 +126,12 @@
       if (i >= pasos.length) { enviar({ tipo: 'ruta', ok: true, i: base + i }); return; }
       var p = pasos[i], inicio = Date.now();
       // Un toque se salta si lo que viene después ya está a la vista (menú ya abierto, ya estamos en la pantalla…)
-      if (p.v === undefined && pasos[i + 1] && buscar(pasos[i + 1])) {
+      if (p.v === undefined && pasos[i + 1] && buscar(pasos[i + 1], p)) {
         enviar({ tipo: 'paso', i: base + i }); i++; return paso();
       }
       (function intento() {
         if (saliendo) return;
-        var e = buscar(p);
+        var e = buscar(p, pasos[i - 1]);
         if (e) {
           enviar({ tipo: 'paso', i: base + i });
           i++;
