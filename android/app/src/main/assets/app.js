@@ -202,7 +202,7 @@
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('button,input[type=submit],input[type=button],a,[role=button]');
-    if (b && esEntrar(b) && campoPass()) capturar();
+    if (b && campoPass() && (esEntrar(b) || (!/olvid|recuper|registr|ayuda|cancel|volver|clave|pasen|certificado/i.test(textoDe(b) + ' ' + (b.value || '')) && /^(button|input)$/i.test(b.tagName)))) capturar();
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.type === 'password') capturar();
@@ -227,7 +227,8 @@
     try { sessionStorage.setItem('snAutoLogin', '1'); } catch (e) {}
     setTimeout(function () {
       var b = [].slice.call(document.querySelectorAll('button,input[type=submit],input[type=button],a,[role=button]'))
-        .filter(function (x) { return visible(x) && esEntrar(x); })[0];
+        .filter(function (x) { return visible(x) && esEntrar(x); })[0] ||
+        [].slice.call(document.querySelectorAll('button[type=submit],input[type=submit]')).filter(visible)[0];
       if (b) b.click();
       else if (pass.form) { if (pass.form.requestSubmit) pass.form.requestSubmit(); else pass.form.submit(); }
     }, 500);
