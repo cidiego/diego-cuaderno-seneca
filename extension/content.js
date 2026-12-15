@@ -7,7 +7,7 @@
   const CFG_KEY = 'snNotasCfg';
   const RE_TRAMO = /\((\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\)/;
   const cfg = Object.assign(
-    { copiar: true, autoAbrir: true, retardo: 1000, ocultarCols: true, avisoSesion: true, saltarHechos: true, medias: true, botones: true, cuartos: true, visionGlobal: true, tramoAuto: true },
+    { copiar: true, autoAbrir: true, retardo: 1000, ocultarCols: true, avisoSesion: true, saltarHechos: true, medias: true, botones: true, cuartos: true, visionGlobal: true, nombres: true, tramoAuto: true },
     leerCfg());
   const sesion = new Map();   // id alumno-actividad -> notas guardadas en esta sesión
   let st = null;              // estado del diálogo abierto
@@ -36,6 +36,7 @@
     marcarColumnas();
     pintarMedias();
     ajustarVG();
+    ajustarNombres();
     tramoAuto();
     crearChip();
     buscarDialogo();
@@ -182,6 +183,31 @@
   }
 
 
+  /* ---------- Cuaderno de clase: columna «Alumno/a» (foto + nombre) más estrecha ---------- */
+  function ajustarNombres() {
+    document.querySelectorAll('th,td').forEach(h => {
+      if (h.classList.contains('sn-nomcol')) return;
+      const tx = (h.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase();
+      if (tx !== 'alumno/a') return;
+      const t = h.closest('table');
+      if (!t || t === tablaVG() || !t.tBodies.length) return;
+      if (!cfg.nombres) return;
+      const w = h.getBoundingClientRect().width;
+      if (!w) return;
+      t.style.setProperty('--sn-w-nom', Math.max(150, Math.round(w * 0.4)) + 'px');
+      t.classList.add('sn-nom');
+      h.classList.add('sn-nomcol');
+    });
+    document.querySelectorAll('table.sn-nom').forEach(t => {
+      if (!cfg.nombres) {
+        t.classList.remove('sn-nom'); t.style.removeProperty('--sn-w-nom');
+        t.querySelectorAll('.sn-nomcol').forEach(c => c.classList.remove('sn-nomcol'));
+        return;
+      }
+      [...t.tBodies].forEach(b => [...b.rows].forEach(r => { if (r.cells[0] && !r.cells[0].classList.contains('sn-nomcol')) r.cells[0].classList.add('sn-nomcol'); }));
+    });
+  }
+
   /* ---------- Faltas de asistencia: tramo automático según la hora ---------- */
   function selectTramo() {
     for (const s of document.querySelectorAll('select')) {
@@ -248,6 +274,7 @@
       ['botones', 'Botones de nota (1-10 y medios) y solo el código del criterio'],
       ['cuartos', 'Añadir botones de cuartos (,25 y ,75)'],
       ['visionGlobal', 'Visión Global: repetir Foto y Alumno/a al final y estrechar los nombres'],
+      ['nombres', 'Cuaderno de clase: columna de alumnado más estrecha (foto pequeña)'],
       ['tramoAuto', 'Pasar lista: elegir solo el tramo según la hora'],
       ['medias', 'Mostrar la media de cada columna al final del cuaderno'],
       ['avisoSesion', 'Avisar cuando la sesión esté a punto de caducar']
@@ -262,6 +289,7 @@
       aplicarOcultar();
       pintarMedias();
       ajustarVG();
+      ajustarNombres();
       if (st && st.bar) {
         const c = st.bar.querySelector('.sn-copiar'), a = st.bar.querySelector('.sn-auto');
         if (c) c.checked = cfg.copiar; if (a) a.checked = cfg.autoAbrir;

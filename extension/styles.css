@@ -132,3 +132,10 @@ html.sn-botones .modal .d-inline-flex:has(> .sn-nums) { flex-wrap: wrap !importa
 /* Visión Global: nombres un 40 % más estrechos (la anchura la calcula content.js) */
 .sn-vg .sn-nombre { width: var(--sn-w-nombre); min-width: var(--sn-w-nombre); max-width: var(--sn-w-nombre); }
 .sn-vg .sn-nombre, .sn-vg .sn-nombre * { white-space: normal !important; overflow-wrap: anywhere; }
+
+/* Cuaderno de clase: columna de alumnado estrecha (anchura calculada en content.js) */
+.sn-nom .sn-nomcol { width: var(--sn-w-nom) !important; min-width: var(--sn-w-nom) !important; max-width: var(--sn-w-nom) !important; box-sizing: border-box; padding-left: 4px !important; padding-right: 4px !important; }
+.sn-nom .sn-nomcol { font-size: .92em; }
+.sn-nom .sn-nomcol, .sn-nom .sn-nomcol * { white-space: normal !important; overflow-wrap: anywhere; }
+.sn-nom .sn-nomcol img { width: 48px !important; height: 48px !important; min-width: 48px !important; object-fit: cover; }
+.sn-nom .sn-nomcol :has(> img) { flex-wrap: wrap; justify-content: center; gap: 2px; }
