@@ -222,5 +222,11 @@
   new MutationObserver(function () { clearTimeout(espera); espera = setTimeout(agrandarX, 300); })
     .observe(document.body || document.documentElement, { childList: true, subtree: true });
 
+  // El panel de opciones se cierra al tocar fuera de él
+  document.addEventListener('click', function (ev) {
+    var p = document.querySelector('.sn-panel');
+    if (p && !p.contains(ev.target)) p.remove();
+  }, true);
+
   if (esPrincipal) enviar({ tipo: 'listo' });
 })();

@@ -507,6 +507,11 @@ ${leer("app.js")}
         val hayLogin = prefs.getString("login_u", null) != null
         val auto = prefs.getBoolean("login_auto", true)
         val opciones = mutableListOf<Pair<String, () -> Unit>>()
+        opciones.add("Opciones de la extensión (D)" to {
+            web.evaluateJavascript("window.__snPanel ? window.__snPanel() : 'no'") { r ->
+                if (r == "\"no\"") aviso("Abre una página de Séneca para ver las opciones")
+            }
+        })
         opciones.add("Inicio de Séneca" to { web.loadUrl(INICIO) })
         opciones.add("Recargar" to { web.reload() })
         opciones.add("Tamaño del texto (${web.settings.textZoom} %)" to { elegirTexto() })

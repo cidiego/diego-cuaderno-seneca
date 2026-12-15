@@ -232,6 +232,12 @@
     });
   }
 
+  window.__snPanel = function () {
+    const p = document.querySelector('.sn-panel');
+    if (p) { p.remove(); return 'cerrado'; }
+    abrirPanel(); return 'abierto';
+  };
+
   function abrirPanel() {
     const p = document.createElement('div');
     p.className = 'sn-panel';

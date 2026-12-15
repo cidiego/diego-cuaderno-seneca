@@ -1,6 +1,8 @@
 /* Ajustes para pantalla táctil (solo en la app Android) */
 html.sn-app input[type=checkbox], html.sn-app input[type=radio] { min-width: 22px; min-height: 22px; cursor: pointer; }
-html.sn-app .sn-chip { width: 46px; height: 46px; font-size: 26px; }
+/* En la app, la «D» se abre desde «Más» */
+html.sn-app .sn-chip { display: none !important; }
+html.sn-app .sn-panel { bottom: 12px !important; left: 8px !important; }
 html.sn-app .sn-nums button { height: 42px; }
 html.sn-app .sn-nums button.sn-dec { height: 34px; }
 html.sn-app #select2-selecbuscadoralumnado-results .select2-results__option { padding: 13px 14px; }
