@@ -240,6 +240,7 @@
     var u = campoUsuario(pass); if (!u) return;
     poner(u, d.u);
     poner(pass, d.p);
+    enviar({ tipo: 'autologin' });
     // Entrada automática una sola vez por sesión de la app (si falla, no insiste)
     var marca = false; try { marca = sessionStorage.getItem('snAutoLogin'); } catch (e) {}
     if (!d.auto || marca) return;
@@ -253,7 +254,9 @@
     }, 500);
   });
   detectarLogin();
-  try { new MutationObserver(function () { detectarLogin(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  try { new MutationObserver(function () { detectarLogin(); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] }); } catch (e) {}
+  // Por si el formulario se muestra sin cambiar el DOM (menú desplegable de acceso)
+  (function () { var n = 0, h = setInterval(function () { detectarLogin(); if (++n > 90) clearInterval(h); }, 1000); })();
 
   // 5. Botones X de cerrar pestañas más grandes
   function agrandarX() {

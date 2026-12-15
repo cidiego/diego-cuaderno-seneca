@@ -235,6 +235,7 @@ ${leer("app.js")}
             "paso" -> rutaIdx = d.optInt("i") + 1
             "ruta" -> finRuta(d)
             "pideLogin" -> responderLogin(respuesta)
+            "autologin" -> aviso("Rellenando tu inicio de sesión…")
             "credenciales" -> ofrecerGuardarLogin(d.optString("u"), d.optString("p"))
         }
     }
@@ -242,8 +243,10 @@ ${leer("app.js")}
     // ---------- Inicio de sesión guardado ----------
 
     private fun responderLogin(respuesta: JavaScriptReplyProxy) {
-        val u = Caja.descifrar(prefs.getString("login_u", null)) ?: return
-        val p = Caja.descifrar(prefs.getString("login_p", null)) ?: return
+        if (prefs.getString("login_u", null) == null) return
+        val u = Caja.descifrar(prefs.getString("login_u", null))
+        val p = Caja.descifrar(prefs.getString("login_p", null))
+        if (u == null || p == null) { aviso("No he podido leer el inicio de sesión guardado; vuelve a guardarlo"); return }
         val r = JSONObject().put("tipo", "login").put("u", u).put("p", p)
             .put("auto", prefs.getBoolean("login_auto", true))
         respuesta.postMessage(r.toString())
