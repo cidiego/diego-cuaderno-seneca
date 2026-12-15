@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private var ruta: JSONArray? = null
     private var rutaIdx = 0
     private var rutaHasta = 0L
+    private var cargando = false
 
     private val selectorArchivos =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -232,7 +233,7 @@ ${leer("app.js")}
             "clic" -> grabarPaso(d)
             "listo" -> if (principal) continuarRuta()
             "paso" -> rutaIdx = d.optInt("i") + 1
-            "ruta" -> finRuta(d.optBoolean("ok"), d.optInt("i"))
+            "ruta" -> finRuta(d)
             "pideLogin" -> responderLogin(respuesta)
             "credenciales" -> ofrecerGuardarLogin(d.optString("u"), d.optString("p"))
         }
@@ -370,7 +371,7 @@ ${leer("app.js")}
         }
         ruta = JSONArray(guardada)
         rutaIdx = 0
-        rutaHasta = System.currentTimeMillis() + 25000
+        rutaHasta = System.currentTimeMillis() + 60000
         ejecutarRuta()
     }
 
@@ -391,12 +392,36 @@ ${leer("app.js")}
         if (rutaIdx < r.length()) hilo.postDelayed({ ejecutarRuta() }, 500)
     }
 
-    private fun finRuta(ok: Boolean, i: Int) {
+    private fun finRuta(d: JSONObject) {
         val r = ruta ?: return
+        val i = d.optInt("i")
+        if (d.optBoolean("ok")) { ruta = null; return }
+        // Si Séneca está cargando otra página, el recorrido sigue cuando termine
+        if (cargando && System.currentTimeMillis() < rutaHasta) return
         ruta = null
-        if (ok) return
-        val paso = r.optJSONObject(i)?.optString("t").orEmpty().ifEmpty { "un icono" }
-        aviso(if (i == 0) "No encuentro «$paso». ¿Has iniciado sesión en Séneca?" else "No encuentro «$paso». Vuelve a grabar el acceso.")
+        val paso = r.optJSONObject(i)?.let { if (it.has("v")) "[" + it.optString("o") + "]" else it.optString("t") }
+            .orEmpty().ifEmpty { "un icono" }
+        val diag = JSONObject()
+            .put("version", BuildConfig.VERSION_NAME)
+            .put("pasoFallido", i)
+            .put("recorrido", r)
+            .put("marcos", d.optInt("marcos"))
+            .put("url", d.optString("url"))
+            .put("visibles", d.optJSONArray("visibles") ?: JSONArray())
+        AlertDialog.Builder(this)
+            .setTitle("No encuentro «$paso»")
+            .setMessage(
+                "Paso ${i + 1} de ${r.length()}:\n" + describir(r) + "\n\n" +
+                (if (i == 0) "¿Has iniciado sesión en Séneca? " else "") +
+                "Puedes volver a grabar el acceso, o copiar los datos y pegárselos a Claude."
+            )
+            .setPositiveButton("Copiar para Claude") { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Diagnóstico Cuaderno Séneca", diag.toString(1)))
+                aviso("Copiado. Pégalo en el chat con Claude.")
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
     }
 
     // ---------- Clientes del WebView ----------
@@ -410,10 +435,12 @@ ${leer("app.js")}
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            cargando = true
             progreso.visibility = View.VISIBLE
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            cargando = false
             progreso.visibility = View.GONE
             view.evaluateJavascript(script, null)
             CookieManager.getInstance().flush()

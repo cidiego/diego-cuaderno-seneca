@@ -6,6 +6,7 @@
   var esPrincipal = window === window.top;
   function enviar(o) { try { if (puente) puente.postMessage(JSON.stringify(o)); } catch (e) {} }
   function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+  function norm(t) { return String(t || '').replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase(); }
   function textoDe(e) {
     var t = (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().split('\n')[0].trim();
     return t.length > 80 ? '' : t;
@@ -16,10 +17,11 @@
     return e.tagName.toLowerCase() + (c.length ? '.' + c.map(function (x) { return CSS.escape(x); }).join('.') : '');
   }
   function poner(el, v) {
-    var proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    var w = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    var proto = el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new w.Event('input', { bubbles: true }));
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
   }
 
   // 1. La lista de alumnado se abre sin teclado (para buscar, toca la caja de búsqueda)
@@ -48,47 +50,83 @@
   if (jq) jq(document).on('change', 'select', function () { cambioSelect(this); });
 
   // Repetición de un recorrido grabado
+  // Todos los documentos accesibles: la página y sus marcos (iframes) de Séneca
+  function documentos() {
+    var lista = [];
+    (function rec(w) {
+      try { if (w.document) lista.push(w.document); } catch (e) { return; }
+      for (var k = 0; k < w.frames.length; k++) rec(w.frames[k]);
+    })(window);
+    return lista;
+  }
+  function todos(sel) {
+    var r = [];
+    documentos().forEach(function (d) { try { r = r.concat([].slice.call(d.querySelectorAll(sel))); } catch (e) {} });
+    return r;
+  }
+  var SEL_TOQUE = 'a,button,[role=menuitem],[role=button],[role=tab],[role=option],[onclick],li,span,i,div[tabindex]';
+
   window.__snRuta = function (pasos, base) {
-    var i = 0;
+    var i = 0, saliendo = false;
+    window.addEventListener('beforeunload', function () { saliendo = true; });
+    window.addEventListener('pagehide', function () { saliendo = true; });
     function buscarSelect(p) {
-      var todos = [].slice.call(document.querySelectorAll('select'));
-      var tiene = function (s) { return [].slice.call(s.options).some(function (o) { return o.value === p.v || o.text.trim() === p.o; }); };
-      var porSel = []; try { porSel = [].slice.call(document.querySelectorAll(p.s)).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
-      return porSel[0] || todos.filter(tiene)[0] || null;
+      var tiene = function (s) { return [].slice.call(s.options).some(function (o) { return o.value === p.v || norm(o.text) === norm(p.o); }); };
+      var sel = todos('select');
+      var porSel = []; try { porSel = todos(p.s).filter(function (s) { return s.tagName === 'SELECT' && tiene(s); }); } catch (e) {}
+      return porSel[0] || sel.filter(tiene)[0] || null;
     }
     function elegir(s, p) {
-      var o = [].slice.call(s.options).filter(function (x) { return x.text.trim() === p.o; })[0] ||
+      var o = [].slice.call(s.options).filter(function (x) { return norm(x.text) === norm(p.o); })[0] ||
               [].slice.call(s.options).filter(function (x) { return x.value === p.v; })[0];
       if (o && s.value !== o.value) poner(s, o.value);
     }
     function buscar(p) {
-      var cand;
       if (p.v !== undefined) return buscarSelect(p);
+      var cand;
       if (p.t) {
-        cand = [].slice.call(document.querySelectorAll('a,button,[role=menuitem],[role=button],[role=tab],[onclick],li,span,i'))
-          .filter(function (e) { return visible(e) && textoDe(e) === p.t; });
+        var t = norm(p.t);
+        cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && norm(textoDe(e)) === t; });
+        if (!cand.length) cand = todos(SEL_TOQUE).filter(function (e) { return visible(e) && norm(e.textContent || '') === t; });
         if (cand.length) {
-          // El elemento más interior (sin otro candidato dentro)
           var interior = cand.filter(function (e) { return !cand.some(function (o) { return o !== e && e.contains(o); }); });
           return interior[0] || cand[0];
         }
         return null;
       }
-      try { cand = [].slice.call(document.querySelectorAll(p.s)).filter(visible); } catch (err) { cand = []; }
+      cand = todos(p.s).filter(visible);
       return cand[0] || null;
     }
+    function tocar(e) {
+      var w = e.ownerDocument.defaultView || window;
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (n) {
+        try { e.dispatchEvent(new w.MouseEvent(n, { bubbles: true, cancelable: true, view: w })); } catch (x) {}
+      });
+      e.click();
+    }
+    function visiblesParaDiagnostico() {
+      var vistos = {};
+      todos(SEL_TOQUE).forEach(function (e) { var t = norm(textoDe(e)); if (t && visible(e)) vistos[t] = 1; });
+      return Object.keys(vistos).slice(0, 80);
+    }
     function paso() {
+      if (saliendo) return;
       if (i >= pasos.length) { enviar({ tipo: 'ruta', ok: true, i: base + i }); return; }
       var p = pasos[i], inicio = Date.now();
+      // Un toque en un icono (por ejemplo ☰) se salta si lo siguiente ya está a la vista
+      if (!p.t && p.v === undefined && pasos[i + 1] && buscar(pasos[i + 1])) {
+        enviar({ tipo: 'paso', i: base + i }); i++; return paso();
+      }
       (function intento() {
+        if (saliendo) return;
         var e = buscar(p);
         if (e) {
           enviar({ tipo: 'paso', i: base + i });
           i++;
-          if (p.v !== undefined) elegir(e, p); else e.click();
-          setTimeout(paso, 600);
-        } else if (Date.now() - inicio < 5000) setTimeout(intento, 250);
-        else enviar({ tipo: 'ruta', ok: false, i: base + i });
+          if (p.v !== undefined) elegir(e, p); else tocar(e);
+          setTimeout(paso, 800);
+        } else if (Date.now() - inicio < 12000) setTimeout(intento, 300);
+        else enviar({ tipo: 'ruta', ok: false, i: base + i, visibles: visiblesParaDiagnostico(), marcos: documentos().length, url: location.href });
       })();
     }
     paso();
