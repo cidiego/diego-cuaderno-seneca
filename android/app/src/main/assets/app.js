@@ -189,7 +189,23 @@
   // 4. Inicio de sesión guardado.
   //    El formulario aparece cuando Séneca lo dibuja (no al cargar el script), así que se detecta al vuelo.
   var esEntrar = function (b) { return /entrar|acceder|iniciar|login/i.test(textoDe(b) + ' ' + (b.value || '')); };
-  function campoPass() { return [].slice.call(document.querySelectorAll('input[type=password]')).filter(visible)[0]; }
+  var RE_CLAVE = /clave|contrase|passw|pwd/i;
+  function esClave(i) {
+    return i.type === 'password' ||
+      ((i.type === 'text' || !i.type) && RE_CLAVE.test([i.id, i.name, i.placeholder, i.autocomplete, i.getAttribute('aria-label')].join(' ')));
+  }
+  function campoPass() { return [].slice.call(document.querySelectorAll('input')).filter(function (i) { return esClave(i) && visible(i); })[0]; }
+  // Para el diagnóstico del menú «Más»: lista los campos de la página sin incluir ningún valor
+  window.__snDiagLogin = function () {
+    var campos = [];
+    documentos().forEach(function (d, n) {
+      [].slice.call(d.querySelectorAll('input,button')).slice(0, 40).forEach(function (i) {
+        campos.push({ marco: n, tag: i.tagName.toLowerCase(), tipo: i.type, id: i.id, nombre: i.name, ph: i.placeholder,
+          ac: i.autocomplete, txt: (i.innerText || i.value || '').slice(0, 20), visible: visible(i), conValor: i.tagName === 'INPUT' && !!i.value });
+      });
+    });
+    return JSON.stringify({ url: location.href, marcos: documentos().length, campos: campos, claveDetectada: !!campoPass() });
+  };
   function campoUsuario(pass) {
     var zona = pass.form || document;
     return [].slice.call(zona.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=number]'))

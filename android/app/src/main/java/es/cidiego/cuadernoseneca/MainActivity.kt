@@ -557,6 +557,15 @@ ${leer("app.js")}
             aplicarAgente()
             web.reload()
         })
+        opciones.add("Diagnóstico del inicio de sesión" to {
+            web.evaluateJavascript("window.__snDiagLogin ? window.__snDiagLogin() : null") { r ->
+                val txt = if (r == null || r == "null") "El script de la app no está activo en esta página: " + (web.url ?: "")
+                    else org.json.JSONTokener(r).nextValue().toString()
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Diagnóstico login", txt))
+                aviso("Copiado. Pégalo en el chat con Claude.")
+            }
+        })
         opciones.add((if (hayLogin) "Cambiar usuario y contraseña" else "Escribir usuario y contraseña para guardarlos") to { pedirLoginManual() })
         if (hayLogin) {
             opciones.add((if (auto) "Entrar automáticamente: sí" else "Entrar automáticamente: no") to {
