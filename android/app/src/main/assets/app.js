@@ -186,45 +186,54 @@
   aplicarPerfil();
   try { new MutationObserver(aplicarPerfil).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
-  // 4. Inicio de sesión guardado
-  var pass = [].slice.call(document.querySelectorAll('input[type=password]')).filter(visible)[0];
-  if (pass) {
+  // 4. Inicio de sesión guardado.
+  //    El formulario aparece cuando Séneca lo dibuja (no al cargar el script), así que se detecta al vuelo.
+  var esEntrar = function (b) { return /entrar|acceder|iniciar|login/i.test(textoDe(b) + ' ' + (b.value || '')); };
+  function campoPass() { return [].slice.call(document.querySelectorAll('input[type=password]')).filter(visible)[0]; }
+  function campoUsuario(pass) {
     var zona = pass.form || document;
-    var usuario = function () {
-      return [].slice.call(zona.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=number]'))
-        .filter(visible)[0];
-    };
-    var esEntrar = function (b) { return /entrar|acceder|iniciar|login/i.test(textoDe(b) + ' ' + (b.value || '')); };
-    var capturar = function () {
-      var u = usuario();
-      if (u && u.value && pass.value) enviar({ tipo: 'credenciales', u: u.value, p: pass.value });
-    };
-    if (pass.form) pass.form.addEventListener('submit', capturar, true);
-    pass.addEventListener('keydown', function (e) { if (e.key === 'Enter') capturar(); }, true);
-    document.addEventListener('click', function (ev) {
-      var b = ev.target.closest('button,input[type=submit],input[type=button],a,[role=button]');
-      if (b && esEntrar(b)) capturar();
-    }, true);
-    if (puente) puente.addEventListener('message', function (ev) {
-      var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (d.tipo !== 'login') return;
-      var u = usuario();
-      if (!u) return;
-      poner(u, d.u);
-      poner(pass, d.p);
-      // Entrada automática una sola vez por sesión de la app (si falla, no insiste)
-      var marca = false; try { marca = sessionStorage.getItem('snAutoLogin'); } catch (e) {}
-      if (!d.auto || marca) return;
-      try { sessionStorage.setItem('snAutoLogin', '1'); } catch (e) {}
-      setTimeout(function () {
-        var b = [].slice.call(document.querySelectorAll('button,input[type=submit],input[type=button],a,[role=button]'))
-          .filter(function (x) { return visible(x) && esEntrar(x); })[0];
-        if (b) b.click();
-        else if (pass.form) { if (pass.form.requestSubmit) pass.form.requestSubmit(); else pass.form.submit(); }
-      }, 500);
-    });
+    return [].slice.call(zona.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=number]'))
+      .filter(visible)[0];
+  }
+  function capturar() {
+    var pass = campoPass(); if (!pass) return;
+    var u = campoUsuario(pass);
+    if (u && u.value && pass.value && Date.now() - (capturar.t || 0) > 3000) { capturar.t = Date.now(); enviar({ tipo: 'credenciales', u: u.value, p: pass.value }); }
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('button,input[type=submit],input[type=button],a,[role=button]');
+    if (b && esEntrar(b) && campoPass()) capturar();
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.type === 'password') capturar();
+  }, true);
+  document.addEventListener('submit', function () { if (campoPass()) capturar(); }, true);
+  function detectarLogin() {
+    var pass = campoPass();
+    if (!pass || pass.__snLogin) return;
+    pass.__snLogin = true;
     enviar({ tipo: 'pideLogin' });
   }
+  if (puente) puente.addEventListener('message', function (ev) {
+    var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.tipo !== 'login') return;
+    var pass = campoPass(); if (!pass) return;
+    var u = campoUsuario(pass); if (!u) return;
+    poner(u, d.u);
+    poner(pass, d.p);
+    // Entrada automática una sola vez por sesión de la app (si falla, no insiste)
+    var marca = false; try { marca = sessionStorage.getItem('snAutoLogin'); } catch (e) {}
+    if (!d.auto || marca) return;
+    try { sessionStorage.setItem('snAutoLogin', '1'); } catch (e) {}
+    setTimeout(function () {
+      var b = [].slice.call(document.querySelectorAll('button,input[type=submit],input[type=button],a,[role=button]'))
+        .filter(function (x) { return visible(x) && esEntrar(x); })[0];
+      if (b) b.click();
+      else if (pass.form) { if (pass.form.requestSubmit) pass.form.requestSubmit(); else pass.form.submit(); }
+    }, 500);
+  });
+  detectarLogin();
+  try { new MutationObserver(function () { detectarLogin(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
   // 5. Botones X de cerrar pestañas más grandes
   function agrandarX() {
